@@ -1,0 +1,216 @@
+---
+title: "Observabilidade na era da IA agêntica: ainda faz sentido uma infra tão inchada?"
+description: "Gastamos em média um sexto do orçamento de infraestrutura para saber o que a infraestrutura está fazendo, e o tempo de resolução de incidentes não caiu. Com agentes capazes de investigar ao vivo, quanta observabilidade armazenada ainda precisamos?"
+date: 2026-12-03
+author: Rodrigo Tornis
+type: ARTIGO
+frentes: [observabilidade, ia-generativa]
+tecnologias: [Datadog, Elasticsearch, OpenSearch, Grafana, Prometheus, ClickHouse]
+cover: grafite
+pattern: network
+---
+
+## A pergunta que ninguém quer fazer em voz alta
+
+Gastamos, em média, um sexto do orçamento de infraestrutura para saber o que a infraestrutura está fazendo — e o tempo para resolver incidentes não caiu. Esse é o ponto de partida deste texto, e ele não é uma provocação gratuita: é uma conta que fecha mal há anos e que a IA agêntica tornou impossível de ignorar.
+
+Durante uma década, a resposta para qualquer falha foi coletar mais. Mais logs, mais métricas, mais traces, mais retenção, mais agentes em cada nó, mais dashboards. A premissa era razoável: se um dia alguém precisar investigar, o dado precisa estar lá. O problema é que esse "alguém" era um humano, com tempo e atenção limitados, e o "um dia" era quase sempre depois que o cliente já tinha percebido.
+
+Um sistema agêntico muda os dois lados dessa premissa. Ele pode simular o acesso do cliente, percorrer o onboarding de ponta a ponta, detectar a falha no momento em que ela acontece e, dado o sintoma, ir buscar o dado exato que precisa — na fonte, sob demanda — em vez de depender de uma cópia prévia de tudo. Ele lê, correlaciona, diagnostica e, com guardrails, corrige.
+
+Se isso é verdade, a pergunta deixa de ser "qual ferramenta de observabilidade" e passa a ser: **quanta observabilidade armazenada ainda precisamos quando a investigação pode ser feita ao vivo?** Este artigo não defende desligar o stack. Defende olhar para a conta inteira — custo, resultado e o que a IA agêntica já entrega — antes de montar mais um.
+
+## Como chegamos aqui: a lógica do "colete tudo"
+
+A observabilidade moderna foi construída sobre uma aposta: armazenar tudo o que o sistema emite, porque não dá para saber de antemão o que a investigação vai precisar. Logs, métricas e traces — os "três pilares" — viraram três pipelines paralelos, cada um com coleta, transporte, indexação, retenção e consulta próprios. A arquitetura de microsserviços multiplicou tudo isso: cada fronteira de serviço é um novo ponto de instrumentação, e estimativas de mercado falam em cerca de 100 vezes mais telemetria do que um monólito de dez anos atrás ([Infrastructure's Unavoidable Tax](https://current.tinyfish.ai/issue/7/vision/article/5999/infrastructures-unavoidable-tax)).
+
+O resultado é um estoque enorme de dado que ninguém lê. Os números variam conforme a fonte, mas apontam na mesma direção:
+
+- Um painel do Observability Summit North America, reportado no blog da CNCF, cita que cerca de **50% das métricas coletadas nunca são consultadas** ([CNCF, jun/2026](https://www.cncf.io/blog/2026/06/22/telemetry-that-matters-designing-sustainable-high-impact-observability-pipelines/)).
+- A Omdia reporta que **61% das organizações nunca analisam pelo menos 30% da telemetria armazenada** ([Omdia via BankInfoSecurity](https://www.bankinfosecurity.com/whitepapers/61-organizations-store-telemetry-they-rarely-use-w-16908)).
+- Ainda em 2022, usuários da Lightstep relatavam que **apenas 1 em cada 10 métricas era consultada alguma vez** ao longo de toda a sua vida útil ([Dotan Horovits, Medium](https://horovits.medium.com/expensive-metrics-why-your-monitoring-data-and-bill-get-out-of-hand-e5724619e3f1)).
+- Para logs, a proporção não usada é ainda maior: estimativas de mercado falam em 60% a 80% dos logs nunca consultados em 30 dias ([Expanso](https://expanso.io/blog/what-is-telemetry-data/)), e logs sozinhos respondem por mais da metade do gasto com observabilidade.
+
+O ponto não é que esses dados sejam inúteis. É que pagamos para coletar, transportar, indexar e reter 100% deles para usar uma fração — e a fração usada é decidida por um humano, no meio de um incidente, procurando agulha em palheiro. A ferramenta nunca foi o gargalo; a atenção humana foi. É exatamente esse gargalo que um sistema agêntico ataca.
+
+## Quanto custa, de verdade, uma infra de observabilidade
+
+A média de mercado é de **17% do gasto total de infraestrutura de computação** indo para observabilidade, com mediana e moda em 10% e casos que ultrapassam o próprio gasto de computação ([Grafana Labs Observability Survey 2025](https://grafana.com/observability-survey/2025/), 1.255 respondentes). A Honeycomb, a partir do que vê em clientes, trabalha com 15% a 25% ([Charity Majors, 2025](https://www.honeycomb.io/blog/how-much-should-i-spend-on-observability-pt1)). Benchmarks independentes de FinOps colocam a mediana em 7% a 8% do orçamento cloud, com acima de 12% sendo o gatilho típico de um projeto de corte ([monitoringcost.com](https://monitoringcost.com/benchmarks)). Qualquer que seja o número, a ordem de grandeza é a mesma: um décimo ou mais do orçamento vai para saber o que os outros nove décimos estão fazendo.
+
+O que raramente aparece na planilha é que esse número é a soma de várias camadas, e cada uma cresce por um motivo diferente. A tabela abaixo decompõe a conta para um ambiente de referência — **200 hosts, 500 GB/dia de logs, 30 dias de retenção** — usando preços de lista públicos para a opção SaaS e estimativas publicadas para a opção self-hosted. Os valores são ilustrativos; contratos reais têm desconto, e ambientes reais têm picos.
+
+| Camada de custo | O que é | Referência pública (lista) | No cenário de 200 hosts / 500 GB/dia |
+| --- | --- | --- | --- |
+| Agente por nó (licença) | Infraestrutura + APM cobrados por host | US$ 15 + US$ 31 por host/mês ([Datadog](https://www.datadoghq.com/pricing/)) | \~US$ 9.200/mês |
+| Agente por nó (recurso consumido) | CPU/memória que o coletor tira da carga produtiva | Meta de projeto: &lt;3% do nó ([SUSE Observability](https://documentation.suse.com/external-tree/en-us/cloudnative/suse-observability/latest/en/setup/agent/requirements.html)); relatos de 12% com config padrão ([dev.to](https://dev.to/johalputt/war-story-debugging-high-observability-overhead-in-datadog-2025-and-new-relic-2025-for-our-1k-pl0)) | 6 a 24 hosts "inteiros" só para coletar |
+| Ingestão de logs | Pagar para receber o byte | US$ 0,10/GB ([Datadog](https://www.datadoghq.com/pricing/)); US$ 0,07 a US$ 0,60/GB entre fornecedores ([tech-insider](https://tech-insider.org/?p=48188)) | \~US$ 1.500/mês |
+| Indexação de logs | Pagar de novo para poder pesquisar | US$ 1,70 por milhão de eventos a 15 dias; US$ 2,50 a 30 dias ([CloudZero](https://www.cloudzero.com/blog/datadog-pricing/)) | US$ 11.000 a 37.000/mês (indexando 30% a 100%, \~1 KB/evento) |
+| Infra self-hosted (alternativa) | Cluster Elastic/OpenSearch próprio: compute + disco + réplicas | 160 GB/dia com 90 dias = cluster de 32 TB, \~US$ 222 mil em servidores + \~US$ 47 mil em storage por ano ([Sumo Logic, TCO ELK](https://www.sumologic.com/wp-content/uploads/elk-stack-tco-analysis.pdf)); 100 → 800 GB/dia em 4 anos ≈ US$ 4,2 mi ([Loggly](https://www.loggly.com/?p=22815)) | Mesma ordem de grandeza do SaaS, trocando licença por hardware e gente |
+| Pessoas | Engenheiros que operam, podam, fazem tuning e mantêm dashboards | Time interno de 10 engenheiros sêniores &lt; US$ 5 mi/ano no Vale ([Pragmatic Engineer](https://newsletter.pragmaticengineer.com/p/datadogs-65myear-customer-mystery)); US$ 430 a 550/dia por engenheiro de ELK ([Coralogix](https://coralogix.com/blog/tag/elk-costs/)) | 1 a 3 FTEs dedicados é o comum |
+| Transferência de dados | Tráfego entre zonas/regiões para mover telemetria | Pelo menos 7% da conta cloud vai para transferência interna ([Corey Quinn via Honeycomb](https://www.honeycomb.io/blog/how-much-should-i-spend-on-observability-pt1)) | Variável; frequentemente invisível |
+
+Somando as linhas de SaaS do cenário, chega-se a algo entre **US$ 22 mil e US$ 48 mil por mês** antes de métricas customizadas, RUM, synthetics e pessoas — e a indexação de logs, sozinha, responde pela maior parte. Não é coincidência: a [Charity Majors](https://www.honeycomb.io/blog/cost-crisis-observability-tooling) estima que cada requisição é paga várias vezes (métricas, logs, APM, traces, RUM armazenam telemetria sobreposta), com um multiplicador de armazenamento de 5x "no lado modesto", e que as contas crescem 3, 5 ou 10 vezes mais rápido que o tráfego.
+
+Os casos extremos são públicos. A Coinbase pagou **US$ 65 milhões** ao Datadog pelo uso de 2021 ([Pragmatic Engineer](https://newsletter.pragmaticengineer.com/p/datadogs-65myear-customer-mystery)). A Basecamp abandonou um contrato de US$ 88 mil/ano por achar o preço "ridículo" ([DHH](https://world.hey.com/dhh/it-s-not-just-cloud-costs-that-are-out-of-control-efcd098c)). A Shopify construiu plataforma própria sobre ClickHouse porque "o custo crescia astronomicamente e não dávamos para prever" ([ClickHouse, 2026](https://clickhouse.com/pt-BR/blog/shopify-observability-at-global-scale)). Em todos eles, a reclamação não foi "a ferramenta é ruim"; foi "a conta não tem relação com o valor".
+
+## O paradoxo do MTTR: mais sinal, menos clareza
+
+Se o gasto comprasse resultado, o tempo de resolução de incidentes deveria estar caindo. Está subindo. A série mais longa e mais citada é a do Observability Pulse da Logz.io: a fatia de organizações com **MTTR acima de uma hora foi de 47% em 2021 para 64% em 2022, 74% em 2023 e 82% em 2024** — quatro anos seguidos na direção errada, e apenas 9% dizendo ter reduzido muito o MTTR em 2024, contra 14% no ano anterior ([Logz.io Observability Pulse 2024](https://logz.io/observability-pulse-2024/), 500+ profissionais de TI). O próprio relatório resume: apesar de investimentos crescentes e de não faltar ferramenta, o MTTR segue tendendo para o lado errado.
+
+Dados mais recentes repetem o padrão. Na pesquisa da NETSCOUT com 950 participantes do Cisco Live 2026, a parcela que resolve problemas de desempenho **em poucas horas ou menos caiu de 81% (2025) para 67% (2026)**, enquanto os casos que levam de um dia a vários dias quase dobraram, de 14,6% para 28,7% ([NETSCOUT, 2026](https://www.netscout.com/blog/observability-ai-ready-data-helps-reduce-time-solve-problems)).
+
+E mesmo onde a observabilidade é madura, os números absolutos continuam altos:
+
+- No setor financeiro — o mais instrumentado — a mediana de MTTR para falhas de alto impacto é de **58 minutos**, e o MTTD, de 42 minutos; 71% levam ao menos 30 minutos e 40% ao menos uma hora para resolver ([New Relic, FSI 2025](https://newrelic.com/press-release/20250429-0)).
+- Na média de todos os setores, a mediana de detecção é de 32 minutos, e **41% dos líderes ainda descobrem interrupções por reclamação de cliente, ticket ou verificação manual** ([New Relic Observability Forecast 2025](https://newrelic.com/press-release/20250917), 1.700 respondentes). Com 17% do orçamento investido, quatro em dez empresas ainda sabem da falha pelo cliente.
+- A fadiga de alertas é o principal obstáculo à resposta rápida para praticamente todos os perfis ouvidos, e "ruído" (38%) e "complexidade" (39%) empatam com custo entre as maiores preocupações ([Grafana Labs, 2025](https://grafana.com/observability-survey/2025/)).
+
+Há uma explicação para isso que não tem nada a ver com falta de dado. O Google SRE Book já apontava que existe um ponto ótimo na quantidade de métricas, além do qual mais sinal atrasa a resolução em vez de acelerar; e a pesquisa de Gary Klein sobre decisão sob pressão mostra que profissionais experientes reconhecem padrões, não revisam toda a informação disponível ([DevOps.com, "More Signal, Less Clarity"](https://devops.com/more-signal-less-clarity-the-observability-paradox-no-one-wants-to-talk-about/)). Em outras palavras: o engenheiro de plantão, às 3h da manhã, com oito ferramentas e dezenas de dashboards, não está limitado pelo que foi coletado. Está limitado pelo que consegue olhar.
+
+Vale a honestidade: a observabilidade ajuda. A New Relic mostra que empresas com full-stack observability têm custo de falha pela metade (US$ 1 mi/h contra US$ 2 mi/h) e 75% reportam ROI positivo ([New Relic, 2025](https://newrelic.com/press-release/20250917)); a Elastic mostra que 71% das organizações "expert" relatam MTTR reduzido contra 40% das iniciantes ([Dimensional Research/Elastic, 2025](https://www.elastic.co/pdf/dimensional-research-landscape-of-observability-in-2025-futureproofing-it.pdf)). O ponto não é que ela não funcione. É que o retorno marginal de **mais dado** está perto de zero, e em alguns casos é negativo. A próxima hora de MTTR não será recuperada com mais um pipeline.
+
+## Não é uma opinião isolada: o questionamento já é público
+
+A dúvida sobre o modelo atual não vem de fora do mercado. Vem de quem o construiu.
+
+**Os fundadores das ferramentas.** Em janeiro de 2024, Charity Majors, CTO da Honeycomb e coautora de *Observability Engineering*, publicou "The Cost Crisis in Observability Tooling", em que afirma que o valor entregue pelas ferramentas se descolou do que se paga e que, nos piores casos, o valor cai enquanto a conta sobe ([Honeycomb](https://www.honeycomb.io/blog/cost-crisis-observability-tooling)). Ela batizou o modelo dos três pilares de "observabilidade 1.0" e passou a defender uma "2.0" baseada em eventos estruturados largos, com amostragem dinâmica, em vez de três silos. Em 2025, em webinar com a RedMonk, ela estimou que a maioria das empresas gasta 20% a 25% de toda a infra em observabilidade e disse, sem rodeios, que é caro demais ([Honeycomb, "Why Does Observability Feel so Expensive?"](https://www.honeycomb.io/blog/why-does-observability-feel-so-expensive-because-it-is)). O caminho que ela aponta é justamente a IA transformando observabilidade num *feedback loop* que vive onde o desenvolvedor já está — e não em dashboards.
+
+**Os grandes clientes votando com os pés.** Coinbase montou time próprio depois da conta de US$ 65 milhões; Shopify construiu o "Observe" sobre ClickHouse e saiu do Datadog; Airbnb migrou para solução interna em 2020, segundo relato de engenheiros ([Pragmatic Engineer](https://newsletter.pragmaticengineer.com/p/datadogs-65myear-customer-mystery); [ClickHouse](https://clickhouse.com/blog/shopify-observability-at-global-scale)). Empresas menores fazem o mesmo movimento em escala: a Property Finder migrou em três meses porque "o Datadog ficava mais caro a cada dia" ([Grafana Labs](https://grafana.com/success/property-finder/)), e até a Zendesk, cliente de referência, publicou no blog do próprio fornecedor um programa de auditoria 80/20 para cortar gasto ([Datadog](https://www.datadoghq.com/blog/zendesk-cost-optimization/)).
+
+**A comunidade cloud-native.** O blog da CNCF publicou em 2026 que a estratégia histórica de "instrumente tudo e filtre depois" produz metade das métricas nunca consultadas, mais ruído de alerta e mais carga cognitiva no incidente — e cunhou o termo "green observability" para o desperdício energético disso ([CNCF, jun/2026](https://www.cncf.io/blog/2026/06/22/telemetry-that-matters-designing-sustainable-high-impact-observability-pipelines/)). Um texto da própria Logz.io, também na CNCF, admite que a alta do MTTR "levanta questões pertinentes sobre a eficácia dos sistemas de observabilidade existentes" ([CNCF, abr/2024](https://cncf.io/blog/2024/04/18/the-challenges-of-rising-mttr-and-what-to-do)).
+
+**Os próprios fornecedores mudando de produto.** Quem vende telemetria está correndo para vender investigação: Datadog lançou o Bits AI SRE e o Bits Testing, que explora a aplicação e gera os testes de jornada sozinho ([Datadog](https://datadoghq.com/product/synthetic-monitoring)); Grafana lançou Cloud Investigations e, em julho de 2026, o Agentic Testing, em que se descreve o fluxo em linguagem natural e um agente o executa num navegador real ([Grafana Labs](https://grafana.com/whats-new/2026-07-29-get-an-agent-to-test-for-you-with-agentic-testing/)); AWS publicou arquitetura de monitoramento sintético dirigido por agente com Nova Act ([AWS](https://aws.amazon.com/blogs/machine-learning/implementing-synthetic-monitoring-using-amazon-nova-act/)); Logz.io, New Relic e Elastic anunciaram agentes e integrações MCP. Quando o vendedor de dado passa a cobrar por investigação, ele está dizendo onde acha que o valor está.
+
+**A reformulação do problema.** Uma análise recente coloca a questão em termos de *recall* versus *precisão*: o modelo atual otimiza recall (guardar tudo, porque alguém pode precisar), e recall escala com o tamanho do parque; um modelo de precisão escala com a taxa de incidentes e as classes de falha tratadas — uma base de custo muito menor ([data-agent.co](https://data-agent.co/blog/precision-vs-recall-why-observability-costs-so-much/)). É exatamente essa a troca que um sistema agêntico propõe.
+
+Nada disso significa consenso. Mas significa que a pergunta "vale a pena montar isso tudo?" já está sendo feita por CTOs de plataforma, por fundadores de ferramentas e pela fundação que governa o ecossistema. Não é polêmica; é pauta.
+
+## O que um sistema agêntico faz de diferente
+
+A diferença não é "IA em cima do dashboard". É inverter a ordem: em vez de coletar tudo para talvez investigar depois, o agente **age como o cliente, detecta o problema e só então vai buscar o dado que a investigação pede** — na fonte, no momento, na quantidade necessária.
+
+| Etapa | Fluxo tradicional (modelo de *recall*) | Fluxo agêntico (modelo de precisão) |
+| --- | --- | --- |
+| 1 | Agente em cada nó coleta tudo o que o sistema emite | Sonda simula a jornada do cliente (onboarding, login, checkout) |
+| 2 | Toda a telemetria é ingerida e transportada para um lugar central | A falha é detectada no passo da jornada em que o cliente a sentiria |
+| 3 | Tudo é indexado e retido, para o caso de alguém precisar | O agente busca na fonte, sob demanda, só o dado que o sintoma pede |
+| 4 | Alertas por limiar disparam (CPU, taxa de erro, latência) | O agente diagnostica com evidência e hipóteses testadas |
+| 5 | Um humano correlaciona dashboards e decide o que olhar | Correção com guardrail e revalidação da jornada |
+
+Na coluna da esquerda, o custo é proporcional ao parque: cada nó tem um agente, cada byte é ingerido, indexado e retido, e um humano decide o que olhar. Na coluna da direita, o custo é proporcional aos incidentes: a sonda roda a jornada, e a investigação profunda só acontece quando há sintoma. É o modelo de precisão no lugar do modelo de *recall*.
+
+O que cada etapa já significa na prática, com o que existe hoje:
+
+1. **Simular o onboarding como um cliente.** Não é mais um script Selenium frágil. O Agentic Testing da Grafana aceita "faça login, adicione um item, finalize a compra" em linguagem natural e executa num navegador real, adaptando-se a mudanças de UI ([Grafana Labs, jul/2026](https://grafana.com/whats-new/2026-07-29-get-an-agent-to-test-for-you-with-agentic-testing/)); a AWS publicou a mesma arquitetura com Nova Act e AgentCore, sem scripts nem infraestrutura de navegador para manter ([AWS](https://aws.amazon.com/blogs/machine-learning/implementing-synthetic-monitoring-using-amazon-nova-act/)); o Bits Testing da Datadog descobre sozinho os caminhos críticos a partir do resultado desejado — "completar o onboarding" ([Datadog](https://datadoghq.com/product/synthetic-monitoring)). A sonda vê exatamente o que o cliente vê, antes do cliente.
+2. **Detectar a falha onde ela importa.** O sinal não é "CPU a 80%"; é "o passo 4 do cadastro devolveu erro" ou "o e-mail de confirmação não chegou em 30 s". Isso elimina de saída boa parte da fadiga de alertas que o Grafana aponta como principal obstáculo à resposta rápida.
+3. **Ler a fonte sob demanda.** Dado o sintoma, o agente consulta o que precisa via ferramentas (MCP, `kubectl logs`, uma query no banco, a API do gateway, as métricas efêmeras do próprio processo). Em vez de 500 GB/dia transportados e indexados, movem-se alguns megabytes por investigação. A telemetria continua existindo — ela só não precisa ser copiada para um lugar central para o caso de alguém um dia querer.
+4. **Diagnosticar com evidência.** Aqui é preciso ser honesto com os números. Nos benchmarks públicos mais difíceis de 2026, os melhores agentes recuperam a causa-raiz completa em cerca de um quarto a metade dos incidentes (56,2% no ITBench-AA; 29,4% no OpenRCA 2.0), e nomeiam pelo menos um serviço correto em 76% dos casos ([digyai, out/2026](https://digyai.com/insights/ai-sre-agents-incident-response/)). Resultados em produção relatados por fornecedores vão de 20% a 80% de redução no tempo de resolução (Meta DrP, em mais de 300 times; Traversal na DigitalOcean, 38%). Não é mágica; é um primeiro respondente que nunca dorme e chega com hipóteses testadas.
+5. **Corrigir com guardrail.** Rollback, restart, ajuste de réplica, revert de config — ações conhecidas, executadas por runbook com aprovação humana no laço (plataformas como a NudgeBee já operam assim, com remediação *approval-gated* e modelo próprio ([awesome-ai-sre](https://github.com/agamm/awesome-ai-sre))). A correção não é o ponto mais importante; o loop de revalidação é: o agente roda a jornada de novo e confirma que o cliente consegue entrar.
+
+O resultado líquido é que a observabilidade deixa de ser um estoque e vira um fluxo. E estoque é exatamente o que custa 17% do orçamento.
+
+## Quanto custa a infra agêntica para fazer esse papel
+
+Para o mesmo ambiente de referência (200 hosts, 500 GB/dia de logs), a infra agêntica fica, em estimativa ilustrativa, entre **US$ 1 mil e US$ 9 mil por mês** — contra US$ 22 mil a 48 mil do stack tradicional. A diferença vem de uma única mudança de base de custo: paga-se por investigação e por jornada verificada, não por byte armazenado.
+
+Os preços unitários abaixo são públicos; as quantidades são premissas, declaradas na tabela para o leitor ajustar ao seu caso.
+
+| Componente | Premissa no cenário | Preço público de referência | Estimativa/mês |
+| --- | --- | --- | --- |
+| Sondas de jornada (onboarding, login, checkout) — modo econômico | Agente gera e mantém scripts determinísticos; LLM só entra quando o script quebra ou a UI muda. 10 jornadas a cada minuto em runners próprios | Compute de 2 a 3 VMs pequenas (preço de nuvem, aproximado) | US$ 150 a 400 |
+| Sondas de jornada — modo totalmente agêntico | 10 jornadas, a cada 30 min, \~1 min de agente por execução (14.400 execuções) | US$ 0,0083 por agente-segundo ([AWS DevOps Agent, via digyai](https://digyai.com/insights/ai-sre-agents-incident-response/)) | \~US$ 7.200 (teto; raramente necessário) |
+| Investigações autônomas | 100 incidentes/mês acionados pela sonda ou por alerta | US$ 5 a 8,45 por investigação (Cleric; Datadog Bits AI SRE); US$ 2 por milhão de tokens (Grafana Cloud Investigations) ([digyai](https://digyai.com/insights/ai-sre-agents-incident-response/)) | US$ 500 a 850 |
+| Orquestração e acesso às fontes | Orquestrador de agentes, servidores MCP/conectores para kubectl, banco, APIs, filas | Compute de 2 a 4 VMs ou pods (aproximado) | US$ 300 a 800 |
+| Retenção mínima na borda | Logs ficam no nó ou em object storage por 7 dias, sem indexação central (500 GB/dia × 7 = 3,5 TB) | \~US$ 0,02 a 0,03 por GB/mês em object storage (aproximado) | US$ 80 a 120 |
+| Correção com guardrail | Runbooks aprovados, executados pelo agente com aprovação humana | Sem custo adicional de dado; custo de engenharia para escrever os runbooks | Esforço inicial, não recorrente |
+| **Total recorrente** | Modo econômico → modo totalmente agêntico |  | **US$ 1,0 mil a 2,2 mil** → **até US$ 9 mil** |
+
+Três observações sobre essa conta, para não cair na armadilha oposta:
+
+- **O que não some.** Pessoas continuam necessárias — menos para operar pipeline e podar índice, mais para escrever runbooks, revisar diagnósticos e definir o que é "jornada crítica". O custo de integração (dar ao agente acesso seguro a `kubectl`, bancos e APIs, com permissões mínimas) é real e costuma ser subestimado.
+- **O que muda de natureza.** No stack tradicional, o custo cresce com o parque e com a verbosidade dos logs, mesmo em meses sem incidente. No agêntico, cresce com a taxa de incidentes e com o número de jornadas monitoradas. Um mês tranquilo custa quase nada; um mês de crise custa mais — e é exatamente quando vale pagar.
+- **O que o agente ainda precisa.** Ele não investiga o vazio. Precisa que a aplicação emita logs estruturados localmente, exponha métricas (um `/metrics` do Prometheus já basta) e que o deploy seja rastreável. A instrumentação continua; o que cai é o transporte, a indexação e a retenção central de tudo.
+
+<Dica>
+A economia não está em comprar uma ferramenta de IA. Está em parar de pagar para armazenar o que ninguém lê, porque agora existe algo capaz de ir buscar o dado na hora em que ele é necessário.
+</Dica>
+
+## Onde a observabilidade tradicional continua insubstituível
+
+Um artigo que só enxergasse o lado da economia seria tão desonesto quanto a promessa de "colete tudo". Há quatro lugares em que o estoque de dado não é desperdício.
+
+**Compliance e forense.** Em setor financeiro, governo e saúde, a retenção de logs não é escolha de engenharia: é obrigação regulatória e evidência em auditoria e investigação de incidente de segurança. O agente que vai à fonte depois do sintoma não substitui o registro imutável do que aconteceu há seis meses. A diferença é que esse registro pode viver em armazenamento frio e barato, não num índice quente cobrado por evento.
+
+**Falhas que a sonda não vê.** Uma jornada sintética cobre os caminhos que alguém lembrou de descrever. Degradação lenta de um job noturno, corrupção silenciosa de dado, um tenant específico com comportamento anômalo — nada disso aparece num onboarding simulado. Métricas agregadas e SLOs continuam sendo a forma de perceber o que ninguém pensou em testar.
+
+**O próprio agente precisa de dado para raciocinar.** Os benchmarks mostram por quê: a causa-raiz completa é recuperada em um quarto a metade dos casos, e um modelo descuidado inventa causa em até 40% dos relatórios ([digyai](https://digyai.com/insights/ai-sre-agents-incident-response/)). O que separa um diagnóstico com evidência de uma alucinação confiante é o acesso a dado bom: logs estruturados, traces de requisição, histórico de deploy. Charity Majors tem dito que agentes em produção estão finalmente forçando os times a fazer a instrumentação que deviam ter feito anos atrás ([RedMonk, 2026](https://redmonk.com/videos/charity-majors/)). Cortar a instrumentação é sabotar o agente.
+
+**Tendência, capacidade e negócio.** Planejar capacidade, provar um SLA, ligar latência a conversão: tudo isso exige série histórica. A série não precisa ser de alta cardinalidade nem de retenção infinita, mas precisa existir.
+
+<Atencao>
+A conclusão honesta não é "desligue o stack". É que a **proporção** está invertida: hoje a maior parte do orçamento vai para o estoque e quase nada para a investigação.
+</Atencao>
+
+O modelo agêntico permite inverter isso — retenção longa e barata do que a lei e o negócio exigem, métricas agregadas e SLOs para o que a sonda não vê, e investigação profunda, sob demanda, para o resto.
+
+## A pergunta certa não é "observabilidade ou IA". É "quanta observabilidade"
+
+Se você está prestes a montar — ou renovar — uma infra de observabilidade, vale parar antes de assinar o pedido e fazer quatro perguntas:
+
+1. **Que fração do que coletamos foi consultada nos últimos 90 dias?** Se a resposta for parecida com a do mercado (metade das métricas nunca, a maioria dos logs nunca), você está pagando por um seguro cuja apólice ninguém abre.
+2. **Nosso MTTR caiu na proporção do que investimos?** Os dados de 2021 a 2026 dizem que, para a maioria, não. Se o seu caso é igual, mais dado não é a alavanca.
+3. **Quais são as cinco jornadas que, se quebrarem, o cliente percebe antes de nós?** Essas cinco podem ser simuladas por um agente hoje, com produtos de prateleira, por uma fração do custo de um pipeline de logs.
+4. **O que a lei e o negócio exigem que seja retido, e por quanto tempo?** Isso vai para armazenamento frio. O resto é candidato a ser buscado na fonte, quando houver sintoma.
+
+A arquitetura que sai dessas respostas não é radical. É um stack enxuto — instrumentação estruturada na aplicação, métricas agregadas e SLOs, retenção longa e barata do que é obrigatório — acoplado a uma camada agêntica que simula o cliente, detecta a falha, investiga na fonte e corrige com guardrail. O orçamento migra do estoque para a investigação. E o engenheiro de plantão deixa de ser o único ponto de correlação do sistema.
+
+A observabilidade nasceu para responder a uma pergunta: "o que está acontecendo lá dentro?". Durante dez anos, a resposta foi guardar tudo para que um humano pudesse olhar. Pela primeira vez existe algo que pode olhar por nós, no momento certo, no lugar certo. Talvez a infra "inchada" não seja um erro do passado — era o melhor que dávamos para fazer. Mas insistir nela agora, sem fazer a conta, já é escolha.
+
+## Referências
+
+**Custo da observabilidade**
+
+- [Grafana Labs — Observability Survey 2025](https://grafana.com/observability-survey/2025/): 17% do gasto de infra (média), 10% (mediana); preocupações com complexidade, ruído e custo; média de 8 ferramentas.
+- [Charity Majors — How Much Should I Be Spending On Observability? (Honeycomb, 2025)](https://www.honeycomb.io/blog/how-much-should-i-spend-on-observability-pt1): 15% a 25% da conta de infra.
+- [Charity Majors — The Cost Crisis in Observability Tooling (Honeycomb, jan/2024)](https://www.honeycomb.io/blog/cost-crisis-observability-tooling): multiplicador de armazenamento, contas crescendo 3x a 10x mais que o tráfego.
+- [Honeycomb — Why Does Observability Feel so Expensive? (2025)](https://www.honeycomb.io/blog/why-does-observability-feel-so-expensive-because-it-is): 20% a 25% da infra; IA como feedback loop.
+- [monitoringcost.com — Cloud monitoring cost benchmarks 2026](https://monitoringcost.com/benchmarks): mediana de 7% a 8% do orçamento cloud.
+- [Datadog — Pricing](https://www.datadoghq.com/pricing/) e [CloudZero — Datadog pricing](https://www.cloudzero.com/blog/datadog-pricing/): preços de lista por host, por GB e por milhão de eventos.
+- [Sumo Logic — TCO Analysis for ELK Stack](https://www.sumologic.com/wp-content/uploads/elk-stack-tco-analysis.pdf) e [Loggly — ELK TCO](https://www.loggly.com/?p=22815): custo de cluster self-hosted.
+- [Coralogix — custo do ELK](https://coralogix.com/blog/tag/elk-costs/): custo de engenheiro e storage.
+- [SUSE Observability — Resource requirements](https://documentation.suse.com/external-tree/en-us/cloudnative/suse-observability/latest/en/setup/agent/requirements.html): meta de &lt;3% do nó para agentes.
+- [Pragmatic Engineer — Datadog's $65M/year customer mystery solved (2023)](https://newsletter.pragmaticengineer.com/p/datadogs-65myear-customer-mystery): Coinbase, Shopify, Airbnb.
+- [DHH — It's not just cloud costs that are out of control](https://world.hey.com/dhh/it-s-not-just-cloud-costs-that-are-out-of-control-efcd098c): contrato de US$ 88 mil/ano.
+- [ClickHouse — Shopify powers observability for global-scale commerce (2026)](https://clickhouse.com/blog/shopify-observability-at-global-scale).
+- [Grafana Labs — Property Finder](https://grafana.com/success/property-finder/) e [Datadog — Zendesk cost optimization](https://www.datadoghq.com/blog/zendesk-cost-optimization/).
+
+**Telemetria não utilizada**
+
+- [CNCF — Telemetry that matters (jun/2026)](https://www.cncf.io/blog/2026/06/22/telemetry-that-matters-designing-sustainable-high-impact-observability-pipelines/): \~50% das métricas nunca consultadas.
+- [Omdia via BankInfoSecurity — 61% of Organizations Store Telemetry They Rarely Use](https://www.bankinfosecurity.com/whitepapers/61-organizations-store-telemetry-they-rarely-use-w-16908).
+- [Dotan Horovits — Expensive Metrics (2022)](https://horovits.medium.com/expensive-metrics-why-your-monitoring-data-and-bill-get-out-of-hand-e5724619e3f1): 1 em 10 métricas consultadas.
+- [Expanso — What Is Telemetry Data?](https://expanso.io/blog/what-is-telemetry-data/) e [Infrastructure's Unavoidable Tax (dez/2025)](https://current.tinyfish.ai/issue/7/vision/article/5999/infrastructures-unavoidable-tax).
+- [data-agent.co — Precision vs. Recall: Why Observability Costs So Much](https://data-agent.co/blog/precision-vs-recall-why-observability-costs-so-much/).
+
+**MTTR**
+
+- [Logz.io — Observability Pulse 2024](https://logz.io/observability-pulse-2024/) e [CNCF — The Challenges of Rising MTTR (abr/2024)](https://cncf.io/blog/2024/04/18/the-challenges-of-rising-mttr-and-what-to-do): 47% → 64% → 74% → 82% com MTTR acima de 1 h (2021–2024).
+- [NETSCOUT — Cisco Live 2026 survey](https://www.netscout.com/blog/observability-ai-ready-data-helps-reduce-time-solve-problems): resolução em horas ou menos caiu de 81% para 67%.
+- [New Relic — Observability Forecast 2025](https://newrelic.com/press-release/20250917): US$ 2 mi/h, 41% descobrem falhas pelo cliente, MTTD mediano de 32 min.
+- [New Relic — State of Observability for FSI 2025](https://newrelic.com/press-release/20250429-0): MTTR mediano de 58 min, MTTD de 42 min.
+- [Dimensional Research / Elastic — Landscape of Observability in 2025](https://www.elastic.co/pdf/dimensional-research-landscape-of-observability-in-2025-futureproofing-it.pdf).
+- [DevOps.com — More Signal, Less Clarity: The Observability Paradox](https://devops.com/more-signal-less-clarity-the-observability-paradox-no-one-wants-to-talk-about/).
+
+**IA agêntica em operações**
+
+- [digyai — AI SRE Agents in 2026: What They Find, Where They Fail (out/2026)](https://digyai.com/insights/ai-sre-agents-incident-response/): benchmarks ITBench-AA, OpenRCA 2.0, ORCA-bench; preços por investigação.
+- [Traversal — The State of AI in Incident Response in 2026](https://www.traversal.com/blog/ai-in-incident-response-state-of-the-field-2026-sre).
+- [Grafana Labs — Agentic Testing (jul/2026)](https://grafana.com/whats-new/2026-07-29-get-an-agent-to-test-for-you-with-agentic-testing/).
+- [AWS — Implementing synthetic monitoring using Amazon Nova Act](https://aws.amazon.com/blogs/machine-learning/implementing-synthetic-monitoring-using-amazon-nova-act/).
+- [Datadog — Synthetic Monitoring / Bits Testing](https://datadoghq.com/product/synthetic-monitoring).
+- [awesome-ai-sre (GitHub)](https://github.com/agamm/awesome-ai-sre): catálogo de agentes de SRE.
+- [RedMonk — Charity Majors on AI, Determinism, Instrumentation (2026)](https://redmonk.com/videos/charity-majors/).
+
+<Nota>
+Os valores do cenário de referência (200 hosts, 500 GB/dia) são ilustrativos, calculados a partir dos preços de lista acima e de premissas declaradas no texto; custos de compute e object storage marcados como "aproximado" refletem preços públicos usuais de nuvem e devem ser ajustados ao provedor e à região.
+</Nota>
